@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: iris-model-deployment
+  labels:
+    app: iris-model
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: iris-model
+  template:
+    metadata:
+      labels:
+        app: iris-model
+    spec:
+      containers:
+      - name: mlflow-model-server
+        image: ghcr.io/mlflow/mlflow:latest
+        ports:
+        - containerPort: 5000
+        env:
+        - name: MLFLOW_TRACKING_URI
+          value: "http://host.minikube.internal:5000"
+        command: ["mlflow", "models", "serve", "-m", "models:/IrisModel/Production", "--host", "0.0.0.0", "--port", "5000", "--no-conda"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: iris-model-service
+spec:
+  type: ClusterIP
+  ports:
+  - port: 5000
+    targetPort: 5000
+  selector:
+    app: iris-model
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: iris-model-ingress
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+spec:
+  ingressClassName: nginx
+  rules:
+  - http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: iris-model-service
+            port:
+              number: 5000
